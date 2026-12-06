@@ -1,12 +1,15 @@
 /**
  * 수박 번역기 — 한국어 ↔ 태국어 (구글 앱스 스크립트)
  *
- * 스크립트 속성(프로젝트 설정 > 스크립트 속성)에 두 개를 넣어 두세요:
- *   ANTHROPIC_API_KEY : Claude API 키 (sk-ant-...)
- *   PASSWORD          : 번역기 비밀번호 (휴대폰에서 처음 한 번 입력)
- * 키는 이 스크립트 안에만 있고, 휴대폰 페이지에는 나가지 않습니다.
+ * ENGINE = 'google' (기본, 무료): 구글 번역(LanguageApp). 키·카드 필요 없음.
+ * ENGINE = 'claude' (유료, 더 자연스러움): 스크립트 속성에 ANTHROPIC_API_KEY 필요.
+ *
+ * 스크립트 속성(프로젝트 설정 > 스크립트 속성):
+ *   PASSWORD          : 번역기 비밀번호 (휴대폰에서 처음 한 번 입력) — 꼭 필요
+ *   ANTHROPIC_API_KEY : Claude API 키 — ENGINE 'claude' 일 때만
  */
 
+var ENGINE = 'google';
 var MODEL = 'claude-opus-5-5';
 var MAX_CHARS = 4000;
 
@@ -61,7 +64,9 @@ function doPost(e) {
     var dir = detectDir_(text);
     if (!dir) return json_({ error: 'lang' });
 
-    var result = translate_(text, props.getProperty('ANTHROPIC_API_KEY'));
+    var result = ENGINE === 'claude'
+      ? translate_(text, props.getProperty('ANTHROPIC_API_KEY'))
+      : translateGoogle_(text, dir);
     result.dir = dir;
     return json_(result);
   } catch (err) {
@@ -112,12 +117,34 @@ function translate_(text, apiKey) {
   return { translation: r.translation, back: r.back_translation || '', note: r.note || '' };
 }
 
+/** 무료: 구글 번역. 태국어로 보낼 때는 남자 존댓말(ผม/ครับ)로 맞추고, 확인용으로 다시 한국어로 */
+function translateGoogle_(text, dir) {
+  if (dir === 'th2ko') {
+    return { translation: LanguageApp.translate(text, 'th', 'ko'), back: '', note: '' };
+  }
+  var th = maleThai_(LanguageApp.translate(text, 'ko', 'th'));
+  return { translation: th, back: LanguageApp.translate(th, 'th', 'ko'), note: '' };
+}
+
+/** 여자 말투(ค่ะ/คะ/ดิฉัน)를 남자 말투로, 끝에 ครับ 이 없으면 붙임 */
+function maleThai_(s) {
+  s = s.replace(/ดิฉัน/g, 'ผม').replace(/ค่ะ/g, 'ครับ').replace(/คะ(?=[\s?!.]|$)/g, 'ครับ'); // คะแนน 같은 단어는 그대로
+  var t = s.replace(/[\s.!?。]+$/, '');
+  if (!/ครับ$/.test(t)) s = t + ' ครับ' + s.slice(t.length);
+  return s;
+}
+
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /** 편집기에서 직접 실행해 보는 시험용 (실행 로그에 결과가 나옵니다) */
 function testTranslate() {
+  if (ENGINE !== 'claude') {
+    Logger.log(JSON.stringify(translateGoogle_('내일 오전 7시에 원파티오 호텔에서 4명 픽업 부탁드립니다. 골프백 4개 있어요.', 'ko2th')));
+    Logger.log(JSON.stringify(translateGoogle_('พรุ่งนี้ทีออฟ 06:30 ที่ Siam Old Course ได้ครับ ต้องการแคดดี้ 4 คนใช่ไหมครับ', 'th2ko')));
+    return;
+  }
   var key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
   Logger.log(JSON.stringify(translate_('내일 오전 7시에 원파티오 호텔에서 4명 픽업 부탁드립니다. 골프백 4개 있어요.', key)));
   Logger.log(JSON.stringify(translate_('พรุ่งนี้ทีออฟ 06:30 ที่ Siam Old Course ได้ครับ ต้องการแคดดี้ 4 คนใช่ไหมครับ', key)));
