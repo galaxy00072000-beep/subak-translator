@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d6b36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="수박 번역기">
+<title>수박 번역기</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root { --green: #1d6b36; --red: #e3344a; --ink: #18201b; --line: #dfe5e0; --soft: #f3f6f3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans Thai", "Malgun Gothic", sans-serif; color: var(--ink); background: var(--soft); }
+  header { background: var(--green); color: #fff; padding: 14px 18px; padding-top: max(14px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 20px; margin: 0; flex: 1; }
+  header .dir { font-size: 14px; background: rgba(255,255,255,.18); padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+  main { max-width: 640px; margin: 0 auto; padding: 14px 14px 40px; }
+  textarea { width: 100%; min-height: 150px; font: inherit; font-size: 18px; line-height: 1.5; padding: 14px; border: 2px solid var(--line); border-radius: 14px; background: #fff; resize: vertical; }
+  textarea:focus { outline: none; border-color: var(--green); }
+  .row { display: flex; gap: 8px; margin: 10px 0 16px; }
+  button { font: inherit; font-size: 17px; border: 0; border-radius: 12px; padding: 13px 16px; cursor: pointer; }
+  .primary { flex: 1; background: var(--red); color: #fff; font-weight: 700; }
+  .primary:disabled { opacity: .6; }
+  .ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .card .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .card .label { font-size: 14px; color: #5b665e; font-weight: 600; }
+  .out { font-size: 19px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+  .copy { background: var(--green); color: #fff; padding: 9px 16px; font-size: 16px; font-weight: 700; }
+  .back { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 15px; color: #4d5a51; white-space: pre-wrap; }
+  .back b, .note b { color: var(--ink); }
+  .note { margin-top: 10px; background: #fff6e0; border-radius: 10px; padding: 9px 11px; font-size: 15px; }
+  .msg { padding: 12px 14px; border-radius: 12px; background: #fde8eb; color: #8a1424; font-size: 15px; margin-bottom: 12px; }
+  .hidden { display: none !important; }
+  details { margin-top: 18px; }
+  summary { font-size: 15px; color: #5b665e; cursor: pointer; padding: 6px 0; }
+  .hist { list-style: none; padding: 0; margin: 6px 0 0; }
+  .hist li { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 6px; font-size: 14px; cursor: pointer; }
+  .hist li span { display: block; color: #5b665e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pw { display: flex; gap: 8px; margin-bottom: 14px; }
+  .pw input { flex: 1; font: inherit; font-size: 17px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 99px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: .92; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍉 수박 번역기</h1>
+  <span class="dir" id="dir">한국어 ⇄ 태국어</span>
+</header>
+<main>
+  <div class="msg hidden" id="msg"></div>
+  <div class="pw hidden" id="pwBox">
+    <input type="password" id="pw" placeholder="비밀번호" autocomplete="current-password">
+    <button class="ghost" id="pwSave">확인</button>
+  </div>
+
+  <textarea id="src" placeholder="한국어나 태국어를 쓰거나 붙여넣으세요.&#10;한국어 → 태국어, 태국어 → 한국어로 알아서 바뀝니다."></textarea>
+  <div class="row">
+    <button class="ghost" id="paste">붙여넣기</button>
+    <button class="primary" id="go">번역하기</button>
+    <button class="ghost" id="clear">지우기</button>
+  </div>
+
+  <div class="card hidden" id="result">
+    <div class="top">
+      <span class="label" id="outLabel">번역</span>
+      <button class="copy" id="copy">복사</button>
+    </div>
+    <div class="out" id="out"></div>
+    <div class="back hidden" id="back"></div>
+    <div class="note hidden" id="note"></div>
+  </div>
+
+  <details id="histBox" class="hidden">
+    <summary>최근 번역</summary>
+    <ul class="hist" id="hist"></ul>
+  </details>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+// 구글 앱스 스크립트 웹 앱 주소 (배포 후 받은 /exec 주소를 여기에)
+var API_URL = '';
+
+var $ = function (id) { return document.getElementById(id); };
+var HIST_KEY = 'subakTr.hist', PW_KEY = 'subakTr.pw';
+var last = null;
+
+function detect(t) {
+  var th = (t.match(/[฀-๿]/g) || []).length;
+  var ko = (t.match(/[가-힣ㄱ-ㆎ]/g) || []).length;
+  if (!th && !ko) return '';
+  return th > ko ? 'th2ko' : 'ko2th';
+}
+function dirText(d) { return d === 'th2ko' ? '태국어 → 한국어' : d === 'ko2th' ? '한국어 → 태국어' : '한국어 ⇄ 태국어'; }
+function showMsg(t) { $('msg').textContent = t; $('msg').classList.toggle('hidden', !t); }
+function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('show'); setTimeout(function () { el.classList.remove('show'); }, 1500); }
+function needPw(on) { $('pwBox').classList.toggle('hidden', !on); if (on) $('pw').focus(); }
+
+function render(r) {
+  last = r;
+  $('outLabel').textContent = r.dir === 'th2ko' ? '한국어 번역' : '태국어 번역 (보낼 문장)';
+  $('out').textContent = r.translation;
+  $('back').innerHTML = '';
+  if (r.back) { var b = document.createElement('b'); b.textContent = '확인용 (다시 한국어로) '; $('back').appendChild(b); $('back').appendChild(document.createTextNode(r.back)); }
+  $('back').classList.toggle('hidden', !r.back);
+  $('note').innerHTML = '';
+  if (r.note) { var n = document.createElement('b'); n.textContent = '참고 '; $('note').appendChild(n); $('note').appendChild(document.createTextNode(r.note)); }
+  $('note').classList.toggle('hidden', !r.note);
+  $('result').classList.remove('hidden');
+  $('dir').textContent = dirText(r.dir);
+}
+
+function loadHist() { try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (e) { return []; } }
+function saveHist(item) {
+  var h = loadHist().filter(function (x) { return x.src !== item.src; });
+  h.unshift(item); h = h.slice(0, 10);
+  localStorage.setItem(HIST_KEY, JSON.stringify(h)); drawHist();
+}
+function drawHist() {
+  var h = loadHist(), ul = $('hist'); ul.innerHTML = '';
+  $('histBox').classList.toggle('hidden', !h.length);
+  h.forEach(function (x) {
+    var li = document.createElement('li');
+    var a = document.createElement('span'); a.textContent = x.src;
+    var b = document.createElement('span'); b.textContent = '→ ' + x.translation;
+    li.appendChild(a); li.appendChild(b);
+    li.onclick = function () { $('src').value = x.src; render(x); window.scrollTo(0, 0); };
+    ul.appendChild(li);
+  });
+}
+
+function translate() {
+  var text = $('src').value.trim();
+  showMsg('');
+  if (!text) { $('src').focus(); return; }
+  var d = detect(text);
+  if (!d) { showMsg('한국어나 태국어 글자가 없어요.'); return; }
+  if (!API_URL) { showMsg('아직 번역 서버 주소(API_URL)가 없어요. 설정 안내를 따라 앱스 스크립트를 배포해 주세요.'); return; }
+  var pw = localStorage.getItem(PW_KEY);
+  if (!pw) { needPw(true); showMsg('처음 한 번 비밀번호를 넣어 주세요.'); return; }
+  $('dir').textContent = dirText(d);
+  $('go').disabled = true; $('go').textContent = '번역 중…';
+  fetch(API_URL, { method: 'POST', body: JSON.stringify({ pw: pw, text: text }) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (r.error === 'pw') { localStorage.removeItem(PW_KEY); needPw(true); showMsg('비밀번호가 맞지 않아요. 다시 넣어 주세요.'); return; }
+      if (r.error === 'long') { showMsg('글이 너무 길어요 (' + r.max + '자까지). 나눠서 번역해 주세요.'); return; }
+      if (r.error === 'refusal') { showMsg('이 문장은 번역하지 못했어요. 표현을 바꿔 다시 해 보세요.'); return; }
+      if (r.error) { showMsg('번역하지 못했어요: ' + (r.detail || r.error)); return; }
+      r.src = text; render(r); saveHist(r);
+    })
+    .catch(function () { showMsg('인터넷 연결을 확인하고 다시 눌러 주세요.'); })
+    .then(function () { $('go').disabled = false; $('go').textContent = '번역하기'; });
+}
+
+$('go').onclick = translate;
+$('src').addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) translate(); });
+$('src').addEventListener('input', function () { $('dir').textContent = dirText(detect($('src').value)); });
+$('clear').onclick = function () { $('src').value = ''; $('result').classList.add('hidden'); showMsg(''); $('dir').textContent = dirText(''); $('src').focus(); };
+$('paste').onclick = function () {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { $('src').focus(); toast('길게 눌러 붙여넣기 하세요'); return; }
+  navigator.clipboard.readText().then(function (t) { $('src').value = t; $('dir').textContent = dirText(detect(t)); }).catch(function () { $('src').focus(); toast('길게 눌러 붙여넣기 하세요'); });
+};
+$('copy').onclick = function () {
+  if (!last) return;
+  var t = last.translation;
+  (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject())
+    .then(function () { toast('복사했어요 · 라인/카톡에 붙여넣기'); })
+    .catch(function () { var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('복사했어요'); });
+};
+$('pwSave').onclick = function () { var v = $('pw').value.trim(); if (!v) return; localStorage.setItem(PW_KEY, v); $('pw').value = ''; needPw(false); showMsg(''); translate(); };
+$('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('pwSave').click(); });
+drawHist();
+</script>
+</body>
+</html>
