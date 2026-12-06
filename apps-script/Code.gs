@@ -130,7 +130,7 @@ function translateGoogle_(text, dir) {
 function maleThai_(s) {
   s = s.replace(/ดิฉัน/g, 'ผม').replace(/ค่ะ/g, 'ครับ').replace(/คะ(?=[\s?!.]|$)/g, 'ครับ'); // คะแนน 같은 단어는 그대로
   var t = s.replace(/[\s.!?。]+$/, '');
-  if (!/ครับ$/.test(t)) s = t + ' ครับ' + s.slice(t.length);
+  if (!/ครับ$/.test(t)) s = t + 'ครับ' + s.slice(t.length); // 태국어는 ครับ 을 띄우지 않고 붙여 씀
   return s;
 }
 
