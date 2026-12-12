@@ -2,6 +2,7 @@
  * 수박 번역기 — 한국어 ↔ 태국어 (구글 앱스 스크립트)
  *
  * ENGINE = 'google' (기본, 무료): 구글 번역(LanguageApp). 키·카드 필요 없음.
+ *   말투(tone): 'polite' 정중하게(ผม/ครับ, 기본) · 'casual' 편하게(문장 끝 ครับ/ค่ะ 뺌) — 태국어로 보낼 때만.
  * ENGINE = 'claude' (유료, 더 자연스러움): 스크립트 속성에 ANTHROPIC_API_KEY 필요.
  *
  * 스크립트 속성(프로젝트 설정 > 스크립트 속성):
@@ -63,11 +64,13 @@ function doPost(e) {
 
     var dir = detectDir_(text);
     if (!dir) return json_({ error: 'lang' });
+    var tone = req.tone === 'casual' ? 'casual' : 'polite';
 
     var result = ENGINE === 'claude'
       ? translate_(text, props.getProperty('ANTHROPIC_API_KEY'))
-      : translateGoogle_(text, dir);
+      : translateGoogle_(text, dir, tone);
     result.dir = dir;
+    result.tone = tone;
     return json_(result);
   } catch (err) {
     return json_({ error: 'server', detail: String(err && err.message || err) });
@@ -117,12 +120,13 @@ function translate_(text, apiKey) {
   return { translation: r.translation, back: r.back_translation || '', note: r.note || '' };
 }
 
-/** 무료: 구글 번역. 태국어로 보낼 때는 남자 존댓말(ผม/ครับ)로 맞추고, 확인용으로 다시 한국어로 */
-function translateGoogle_(text, dir) {
+/** 무료: 구글 번역. 태국어로 보낼 때는 고른 말투(정중하게 ผม/ครับ · 편하게)로 맞추고, 확인용으로 다시 한국어로 */
+function translateGoogle_(text, dir, tone) {
   if (dir === 'th2ko') {
     return { translation: LanguageApp.translate(text, 'th', 'ko'), back: '', note: '' };
   }
-  var th = maleThai_(LanguageApp.translate(text, 'ko', 'th'));
+  var raw = LanguageApp.translate(text, 'ko', 'th');
+  var th = tone === 'casual' ? casualThai_(raw) : maleThai_(raw);
   return { translation: th, back: LanguageApp.translate(th, 'th', 'ko'), note: '' };
 }
 
@@ -134,6 +138,13 @@ function maleThai_(s) {
   return s;
 }
 
+/** 편하게: 문장 끝 존댓말(ครับ/ค่ะ/คะ)을 빼고, 여자 말투 ดิฉัน 은 ผม 으로. นะครับ → นะ */
+function casualThai_(s) {
+  s = s.replace(/ดิฉัน/g, 'ผม');
+  s = s.replace(/\s?(ครับ|ค่ะ|คะ)(?=[\s?!.]|$)/g, ''); // คะแนน 같은 단어는 그대로
+  return s.replace(/[ \t]+$/gm, '');
+}
+
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -141,8 +152,9 @@ function json_(obj) {
 /** 편집기에서 직접 실행해 보는 시험용 (실행 로그에 결과가 나옵니다) */
 function testTranslate() {
   if (ENGINE !== 'claude') {
-    Logger.log(JSON.stringify(translateGoogle_('내일 오전 7시에 원파티오 호텔에서 4명 픽업 부탁드립니다. 골프백 4개 있어요.', 'ko2th')));
-    Logger.log(JSON.stringify(translateGoogle_('พรุ่งนี้ทีออฟ 06:30 ที่ Siam Old Course ได้ครับ ต้องการแคดดี้ 4 คนใช่ไหมครับ', 'th2ko')));
+    Logger.log(JSON.stringify(translateGoogle_('내일 오전 7시에 원파티오 호텔에서 4명 픽업 부탁드립니다. 골프백 4개 있어요.', 'ko2th', 'polite')));
+    Logger.log(JSON.stringify(translateGoogle_('내일 오전 7시에 원파티오 호텔에서 4명 픽업 부탁드립니다. 골프백 4개 있어요.', 'ko2th', 'casual')));
+    Logger.log(JSON.stringify(translateGoogle_('พรุ่งนี้ทีออฟ 06:30 ที่ Siam Old Course ได้ครับ ต้องการแคดดี้ 4 คนใช่ไหมครับ', 'th2ko', 'polite')));
     return;
   }
   var key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');

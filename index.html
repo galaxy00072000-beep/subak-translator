@@ -44,6 +44,10 @@
   .pw input { flex: 1; font: inherit; font-size: 17px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; }
   .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 99px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: .92; }
+  .tone { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 15px; color: #5b665e; }
+  .tone button { font-size: 15px; padding: 8px 14px; background: #fff; border: 1px solid var(--line); color: var(--ink); }
+  .tone button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; font-weight: 700; }
+  .tone small { font-size: 13px; margin-left: 2px; }
 </style>
 </head>
 <body>
@@ -58,6 +62,12 @@
     <button class="ghost" id="pwSave">확인</button>
   </div>
 
+  <div class="tone" role="group" aria-label="태국어 말투">
+    <span>말투</span>
+    <button type="button" data-tone="polite" aria-pressed="true">정중하게</button>
+    <button type="button" data-tone="casual" aria-pressed="false">편하게</button>
+    <small>태국어로 보낼 때</small>
+  </div>
   <textarea id="src" placeholder="한국어나 태국어를 쓰거나 붙여넣으세요.&#10;한국어 → 태국어, 태국어 → 한국어로 알아서 바뀝니다."></textarea>
   <div class="row">
     <button class="ghost" id="paste">붙여넣기</button>
@@ -87,8 +97,18 @@
 var API_URL = 'https://script.google.com/macros/s/AKfycbximOAMdQ7FJ-Jk_vaUaM51JyLhaq5QDKx9WrGBmvQP424t_FJSfEgWFsFbE3HmWMeOKQ/exec';
 
 var $ = function (id) { return document.getElementById(id); };
-var HIST_KEY = 'subakTr.hist', PW_KEY = 'subakTr.pw';
+var HIST_KEY = 'subakTr.hist', PW_KEY = 'subakTr.pw', TONE_KEY = 'subakTr.tone';
 var last = null;
+// 말투: 정중하게(ครับ) / 편하게(문장 끝 ครับ 뺌). 고른 것은 휴대폰에 기억
+var tone = localStorage.getItem(TONE_KEY) === 'casual' ? 'casual' : 'polite';
+function setTone(t) {
+  tone = t; localStorage.setItem(TONE_KEY, t);
+  document.querySelectorAll('.tone button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-tone') === t)); });
+}
+document.querySelectorAll('.tone button').forEach(function (b) {
+  b.onclick = function () { setTone(b.getAttribute('data-tone')); if (last && last.dir === 'ko2th' && $('src').value.trim() === last.src) translate(); };
+});
+setTone(tone);
 
 function detect(t) {
   var th = (t.match(/[฀-๿]/g) || []).length;
@@ -103,7 +123,7 @@ function needPw(on) { $('pwBox').classList.toggle('hidden', !on); if (on) $('pw'
 
 function render(r) {
   last = r;
-  $('outLabel').textContent = r.dir === 'th2ko' ? '한국어 번역' : '태국어 번역 (보낼 문장)';
+  $('outLabel').textContent = r.dir === 'th2ko' ? '한국어 번역' : '태국어 번역 (보낼 문장' + (r.tone === 'casual' ? ' · 편하게' : r.tone === 'polite' ? ' · 정중하게' : '') + ')';
   $('out').textContent = r.translation;
   $('back').innerHTML = '';
   if (r.back) { var b = document.createElement('b'); b.textContent = '확인용 (다시 한국어로) '; $('back').appendChild(b); $('back').appendChild(document.createTextNode(r.back)); }
@@ -145,7 +165,7 @@ function translate() {
   if (!pw) { needPw(true); showMsg('처음 한 번 비밀번호를 넣어 주세요.'); return; }
   $('dir').textContent = dirText(d);
   $('go').disabled = true; $('go').textContent = '번역 중…';
-  fetch(API_URL, { method: 'POST', body: JSON.stringify({ pw: pw, text: text }) })
+  fetch(API_URL, { method: 'POST', body: JSON.stringify({ pw: pw, text: text, tone: tone }) })
     .then(function (r) { return r.json(); })
     .then(function (r) {
       if (r.error === 'pw') { localStorage.removeItem(PW_KEY); needPw(true); showMsg('비밀번호가 맞지 않아요. 다시 넣어 주세요.'); return; }
